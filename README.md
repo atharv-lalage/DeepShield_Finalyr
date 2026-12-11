@@ -234,7 +234,7 @@ Developed as a **Final Year Engineering Project** by:
 | Name | Role | Responsibilities |
 |------|------|------------------|
 | **Atharv Lalage** | Tech Lead & AI/ML Engineer | System Architecture, Model Training & Finetuning, AI Detection Pipeline, FastAPI Backend |
-| **Swayam Korde.** | Frontend Developer | React.js Dashboard, UI/UX Engineering, Interactive Visual Forensics |
+| **Swayam Korde** | Frontend Developer | React.js Dashboard, UI/UX Engineering, Interactive Visual Forensics |
 | **Harshal Kale** | Data & Documentation Lead | Dataset Curation & Preprocessing, Benchmark Evaluations, Project Documentation |
 
 ---
