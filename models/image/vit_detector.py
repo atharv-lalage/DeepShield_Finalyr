@@ -1,16 +1,5 @@
-"""
-DeepShield — ViT Deepfake Detector (v2.0)
-==========================================
-Primary forensic face detector using Vision Transformer.
-
-Loading priority:
-  1. Local finetuned weights (models/weights/finetuned-vit/) — if available
-  2. HuggingFace Hub fallback (dima806/deepfake_vs_real_image_detection)
-
-The finetuned weights include Indian/South Asian face training data,
-which significantly improves accuracy across diverse demographics.
-"""
-
+from models.image.assets import checkpoint
+from models.image.scoring import fake_index, fake_probability
 import os
 import torch
 from transformers import AutoImageProcessor, AutoModelForImageClassification
@@ -28,50 +17,33 @@ FINETUNED_PATH = os.path.join(BASE_DIR, "models", "weights", "finetuned-vit")
 # Fallback HuggingFace Hub model
 HF_FALLBACK_MODEL = "dima806/deepfake_vs_real_image_detection"
 
+HF_REVISION = "29e4cf9efc543845610045f6ba7e88e5cf9d9301"
 vit_processor = None
 vit_model = None
 _model_source = None  # Track which weights we loaded for logging
 
 
-def load_vit():
+def load_vit(candidate=None):
     global vit_processor, vit_model, _model_source
-    
-    # Check if finetuned weights exist locally
-    config_path = os.path.join(FINETUNED_PATH, "config.json")
-    
-    if os.path.exists(config_path):
-        print(f"[vit] Found finetuned weights at {FINETUNED_PATH}")
-        print("[vit] Loading finetuned ViT model...")
-        try:
-            vit_processor = AutoImageProcessor.from_pretrained(FINETUNED_PATH)
-            vit_model = AutoModelForImageClassification.from_pretrained(FINETUNED_PATH).to(DEVICE)
-            vit_model.eval()
-            _model_source = "finetuned-local"
-            print("[vit] ✅ Finetuned ViT loaded (diversity-aware weights).")
-            return
-        except Exception as e:
-            print(f"[vit] ⚠ Failed to load finetuned weights: {e}")
-            print("[vit] Falling back to HuggingFace Hub model...")
-    else:
-        print(f"[vit] No finetuned weights found at {FINETUNED_PATH}")
-        print("[vit] Using HuggingFace Hub model (run scripts/finetune.py to improve accuracy).")
-    
-    # Fallback to HuggingFace Hub
-    print(f"[vit] Loading ViT from HuggingFace Hub: {HF_FALLBACK_MODEL}...")
-    vit_processor = AutoImageProcessor.from_pretrained(HF_FALLBACK_MODEL)
-    vit_model = AutoModelForImageClassification.from_pretrained(HF_FALLBACK_MODEL).to(DEVICE)
-    vit_model.eval()
-    _model_source = "huggingface-hub"
-    print("[vit] ViT loaded (HuggingFace Hub fallback).")
+
+    if candidate is not None and not os.path.isdir(candidate):
+        raise FileNotFoundError(candidate)
+    local = candidate is not None or os.path.isdir(FINETUNED_PATH)
+    source = str(candidate or FINETUNED_PATH) if local else checkpoint(HF_FALLBACK_MODEL, HF_REVISION)
+    options = {"local_files_only": True} if local else {"revision": HF_REVISION}
+    processor = AutoImageProcessor.from_pretrained(source, **options)
+    model = AutoModelForImageClassification.from_pretrained(source, **options).to(DEVICE)
+    fake_index(model.config.id2label)
+    vit_processor, vit_model = processor, model.eval()
+    _model_source = source
+    print(f"[vit] Loaded {source}")
 
 
 def get_fake_prob(image: Image.Image) -> float:
-    """id2label: {0: Deepfake, 1: Real} — returns prob of FAKE"""
     inputs = vit_processor(images=image, return_tensors="pt").to(DEVICE)
     with torch.no_grad():
         logits = vit_model(**inputs).logits
-    probs = torch.softmax(logits, dim=-1)[0]
-    return probs[0].item()
+    return fake_probability(logits, vit_model.config.id2label)
 
 
 def get_model_info() -> dict:

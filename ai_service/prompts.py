@@ -8,11 +8,10 @@ def build_prompt(media_type: str, ai_result: dict) -> str:
         vit_fake_prob = breakdown.get("vit_fake_prob", "N/A")
         sig_fake_prob = breakdown.get("siglip_fake_prob", "N/A")
         return f"""You are a deepfake detection expert. An AI ensemble analyzed an image.
-Result: {label.upper()} ({pct}% confidence)
-ViT model fake probability: {vit_fake_prob}
-SigLIP model fake probability: {sig_fake_prob}
-
-Write 2-3 sentences explaining this result to a non-technical user. Be direct about whether the image is real or fake, mention the confidence level, and briefly explain what the ensemble agreement means. Do not use bullet points."""
+Decision: {label.upper()}. Uncalibrated fake score: {breakdown.get("final_fake_score", "N/A")}.
+ViT fake score: {vit_fake_prob}. SigLIP fake score: {sig_fake_prob}.
+Explain the decision in two plain sentences using only these scores. Preserve uncertainty.
+Do not claim certainty, identify artifacts, infer demographics or describe unseen pixels."""
 
     if media_type == "video":
         summary              = ai_result.get("frame_summary", {})

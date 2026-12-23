@@ -8,7 +8,7 @@ from typing import Optional
 
 sys.path.append(os.path.join(os.path.dirname(__file__), "../../.."))
 
-from models.image.ensemble import classify_image
+from models.image.ensemble import classify_image, InvalidImage
 from models.video.frame_extractor import extract_frames
 from models.video.video_utils import aggregate_frame_results
 from ai_service.groq_service import generate_explanation
@@ -81,15 +81,24 @@ async def detect_image(file: UploadFile = File(...)):
         raise HTTPException(400, f"Expected image, got {file.content_type}")
 
     try:
-        image_bytes = await file.read()
+        image_bytes = await file.read(FILE_SIZE_LIMITS["image"] + 1)
 
         if len(image_bytes) > FILE_SIZE_LIMITS["image"]:
             raise HTTPException(413, "Image files must be under 20MB")
 
         loop        = asyncio.get_event_loop()
         result      = await loop.run_in_executor(None, classify_image, image_bytes)
-        
-        return format_response("image", file.filename, result, None)
+
+        response = format_response("image", file.filename, result, None)
+        response["verdict"].update(
+            fake_score=result["ensemble_breakdown"]["final_fake_score"],
+            score_type="uncalibrated",
+            is_fake=None if result["label"] == "uncertain" else result["label"] == "fake",
+        )
+        return response
+
+    except InvalidImage as exc:
+        raise HTTPException(400, str(exc)) from exc
 
     except HTTPException:
         raise
@@ -136,7 +145,7 @@ async def detect_video(file: UploadFile = File(...)):
             })
 
         result      = aggregate_frame_results(frame_results, fps, duration_s)
-        
+
         return format_response("video", file.filename, result, None)
 
     except HTTPException:
