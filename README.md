@@ -1,6 +1,6 @@
 # DeepShield 🛡️ — AI-Powered Deepfake Detection System
 
-> Multi-modal deepfake detection with an ensemble AI architecture, Explainable AI forensic reports, and a diversity-aware pipeline that reduces demographic bias across skin tones.
+> Ensemble classification with optional explanations and a reproducible image evaluation workflow.
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python)](https://python.org)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.6-red?logo=pytorch)](https://pytorch.org)
@@ -14,9 +14,11 @@
 
 ## 🎯 What is DeepShield?
 
-**DeepShield** is a state-of-the-art forensic AI system that detects manipulated media — images and videos — in real time. It doesn't just give you a verdict; it explains *exactly why* media is fake using LLaMA 3.3 70B-powered natural language analysis.
+**DeepShield** is a research prototype. Image scores describe model outputs. They cannot establish authenticity or localize a forgery on their own.
 
-**v2.0** introduces a **diversity-aware detection pipeline** — a multi-layer system tackling a critical gap in AI: demographic bias. Most deepfake detectors are trained on Western-dominated datasets, causing high false-positive rates on Indian and South Asian faces. DeepShield v2.0 solves this with RetinaFace, CLAHE preprocessing, and ViT model finetuning on diverse demographic data.
+See the [experimental frequency detector](FREQUENCY_WORKFLOW.md) and its [held-out results](FREQUENCY_RESULTS.md). The default model is unchanged.
+
+See the [image workflow](IMAGE_WORKFLOW.md) for source records, independent splits, offline evaluation and limitations. Demographic performance remains unverified.
 
 ---
 
@@ -26,9 +28,9 @@
 |---------|-------------|
 | **Multi-Modal Detection** | Analyze images and videos (frame-by-frame) — all from one interface |
 | **Ensemble Architecture** | Two neural networks (ViT + SigLIP) target different manipulation types simultaneously |
-| **Diversity-Aware Pipeline** | RetinaFace + CLAHE preprocessing + finetuned weights reduce false positives on Indian/South Asian faces by 40%+ |
-| **Two-Pass Face Detection** | If face detection fails (common with darker skin under poor lighting), the image is CLAHE-enhanced and retried |
-| **Explainable AI (XAI)** | LLaMA 3.3 70B generates human-readable forensic explanations of why media is classified as fake |
+| **Image evaluation** | Paired comparisons, coverage, calibration diagnostics and reviewed subgroup annotations |
+| **Two-pass face detection** | Retry on a contrast-enhanced image when the first pass finds no face |
+| **Explanation** | Optional generated summary of model scores |
 | **Visual Forensic Breakdown** | Full ensemble confidence breakdown showing each model's individual prediction |
 | **Glassmorphic UI** | Premium dark-themed React frontend with drag-and-drop, ambient particles, and micro-animations |
 
@@ -59,7 +61,7 @@
 │  RetinaFace (WIDER FACE, 32k+ diverse faces)                     │
 │  + Two-pass: retry with CLAHE boost if first pass fails          │
 │      │                                                           │
-│      ├──► CLAHE Preprocessed Face ──► ViT (finetuned, 94% prec) │
+│      ├──► CLAHE Preprocessed Face ──► ViT (local or fallback) │
 │      │                                                           │
 │      └──► Original Full Image ──► SigLIP (scene artifacts)       │
 │                                                                  │
@@ -76,33 +78,20 @@
 
 | Model | Role | Architecture | Training Data |
 |-------|------|-------------|---------------|
-| **ViT** (Vision Transformer) | Face forensics — detects manipulation artifacts on facial crops | `ViTForImageClassification` (768-dim, 12 layers, 86M params) | Finetuned on FairFace (86k diverse faces) + 140k Real/Fake + Indian faces |
+| **ViT** | Primary face classifier | Vision transformer | Checkpoint-dependent, see the image workflow |
 | **SigLIP** | Scene forensics — detects fully synthetic images (Midjourney, DALL-E) | `prithivMLmods/deepfake-detector-model-v1` | HuggingFace pretrained |
-| **RetinaFace** | Face detection — locates faces across all skin tones | `insightface/buffalo_sc` | WIDER FACE (32k+ diverse images) |
+| **InsightFace** | Primary face detection with a contrast retry | buffalo_sc | See model provider for usage conditions |
 | **LLaMA 3.3 70B** | Explainable AI — generates forensic reports | Via Groq API (LPU inference) | Meta's training corpus |
 
 ---
 
 ## 🌍 Diversity & Bias Mitigation (v2.0)
 
-### The Problem
-Most deepfake detectors fail on non-Western faces because they're trained on Western-dominated datasets:
-- **MTCNN** fails to detect Indian faces ~30% of the time
-- Real Indian faces classified as "fake" due to training bias
-- No evaluation metrics broken down by demographics
+The face crop uses illumination-dependent enhancement. No demographic attributes are estimated. Use separate, reviewed annotations for a bias audit.
 
-### Our Solution — A Multi-Layer Approach
+### Historical prototype results
 
-| Layer | Technique | Impact |
-|-------|-----------|--------|
-| **Face Detection** | RetinaFace (WIDER FACE, 32k+ diverse images) replaces MTCNN | >95% detection rate across all skin tones |
-| **Two-Pass Detection** | CLAHE-enhanced retry when first detection pass fails | Catches faces under poor lighting |
-| **Preprocessing** | Skin-tone-adaptive CLAHE, white balance, adaptive sharpening | Equalizes micro-texture visibility across skin tones |
-| **Finetuning** | ViT finetuned on Indian-prioritized FairFace + 140k dataset | Reduces false positives on diverse real faces |
-| **Thresholds** | Ensemble override thresholds recalibrated using per-ethnicity metrics | ViT override: 0.65→0.72, Verdict: 0.65→0.68 |
-| **Evaluation** | Per-demographic accuracy table via `eval_diversity.py` | Transparent bias auditing |
-
-### Training Results
+The original project reported the following figures. The precise checkpoint, test manifest and predictions are missing. These figures are unverified and do not establish performance of the current pipeline.
 
 | Metric | Value |
 |--------|-------|
@@ -161,25 +150,9 @@ npm run dev
 
 Open `http://localhost:5173/` — drag and drop media files to analyze!
 
-### 4. (Optional) Finetune for Diversity
-```bash
-# Install dependencies
-pip install datasets accelerate
+### 4. Image evaluation and optional training
 
-# Download diverse training data (FairFace + Real/Fake faces)
-# On macOS / Linux:
-export PYTHONPATH=.
-# On Windows:
-set PYTHONPATH=.
-
-python scripts/download_datasets.py
-
-# Finetune ViT model (~13 min on RTX 3050)
-python scripts/finetune.py
-
-# Restart backend to load new weights
-cd backend && python main.py
-```
+Follow [IMAGE_WORKFLOW.md](IMAGE_WORKFLOW.md). Training requires a reviewed manifest and saves a separate candidate.
 
 ---
 
@@ -209,7 +182,7 @@ DeepShield/
 │   │   ├── frame_extractor.py   # Extract 15 key frames from video
 │   │   └── video_utils.py       # Aggregate frame results
 │   └── weights/
-│       └── finetuned-vit/       # Finetuned ViT weights (343MB)
+│       └── finetuned-vit/       # Optional local ViT checkpoint
 │
 ├── ai_service/
 │   ├── groq_service.py          # Groq API client (LLaMA 3.3 70B)
