@@ -1,4 +1,4 @@
-// fileUtils.js — Utility helpers for file handling & simulation
+import { detectDeepfake } from '../services/api.js';
 
 /**
  * Format bytes into human-readable string
@@ -29,7 +29,7 @@ export function isImage(file) {
  * Validate if file is a supported image type
  */
 export function isValidImageType(file) {
-  const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp'];
+  const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
   return validTypes.includes(file.type);
 }
 
@@ -45,7 +45,6 @@ export function createPreviewUrl(file) {
  * Replaces the former simulateAnalysis mock.
  */
 export async function simulateAnalysis(file) {
-  const { detectDeepfake } = await import('../services/api');
   return detectDeepfake(file);
 }
 

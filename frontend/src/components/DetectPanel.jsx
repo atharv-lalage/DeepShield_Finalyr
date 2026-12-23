@@ -5,7 +5,8 @@ import {
   Eye, EyeOff, Layers, RefreshCw, Loader2, Info, File, Sparkles, Brain
 } from 'lucide-react';
 import FileRow from './FileRow';
-import { isImage, createPreviewUrl, simulateAnalysis, getVerdictMeta } from '../utils/fileUtils';
+import { isImage, createPreviewUrl, getVerdictMeta } from '../utils/fileUtils.js';
+import { analyzeUpload, validateUpload, acceptedTypes } from '../services/upload.js';
 import { Card, CardHeader, CardTitle, CardContent } from './ui/card';
 import { Badge } from './ui/badge';
 
@@ -77,12 +78,12 @@ function ScanAnimation({ active }) {
 }
 
 /* ── Confidence Bar ── */
-function ConfidenceBar({ value, verdict }) {
+function ConfidenceBar({ value, verdict, imageScore }) {
   const color = VERDICT_COLOR[verdict] || '#6366f1';
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', alignItems: 'center' }}>
-        <span style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', fontWeight: 500 }}>Confidence Score</span>
+        <span style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', fontWeight: 500 }}>{imageScore ? 'Fake score (uncalibrated)' : 'Confidence Score'}</span>
         <span style={{ fontFamily: 'var(--font-mono)', fontSize: '1.35rem', fontWeight: 700, color, textShadow: `0 0 16px ${color}80` }}>
           {value}%
         </span>
@@ -98,11 +99,7 @@ function ConfidenceBar({ value, verdict }) {
 function IssueList({ issues, activeRegion, setActiveRegion }) {
   if (!issues?.length) {
     return (
-      <div style={{ textAlign: 'center', padding: '32px 0', color: 'var(--color-real)', fontSize: '0.875rem' }}>
-        <CheckCircle2 size={28} style={{ margin: '0 auto 8px' }} />
-        <div style={{ fontWeight: 600 }}>No anomalies detected</div>
-        <div style={{ color: 'var(--color-text-subtle)', fontSize: '0.78rem', marginTop: '4px' }}>All facial features appear authentic</div>
-      </div>
+      <p>The model provided a file-level prediction only.</p>
     );
   }
   const SEV = { high: '#ef4444', medium: '#f59e0b', low: '#22d3ee' };
@@ -143,11 +140,9 @@ function GroqExplanation({ explanation, verdict, isLoading }) {
   // Typing animation effect for the explanation text
   const [displayed, setDisplayed] = useState('');
   const [isTyping, setIsTyping] = useState(false);
-  const prevExplanation = useRef('');
 
   React.useEffect(() => {
-    if (!explanation || explanation === prevExplanation.current) return;
-    prevExplanation.current = explanation;
+    if (!explanation) return;
 
     // Reset and start typing animation
     setDisplayed('');
@@ -208,7 +203,7 @@ function GroqExplanation({ explanation, verdict, isLoading }) {
     );
   }
 
-  if (!explanation) return null;
+  if (!explanation) return <p>Explanation unavailable.</p>;
 
   return (
     <div style={{
@@ -289,62 +284,59 @@ export default function DetectPanel() {
   const verdictMeta = current?.result ? getVerdictMeta(current.result.verdict) : null;
   const verdictColor = current?.result ? VERDICT_COLOR[current.result.verdict] : '#6366f1';
 
-  const analyzeFile = useCallback(async (file, idx) => {
-    setFiles((prev) => { const c = [...prev]; if (c[idx]) c[idx] = { ...c[idx], status: 'analyzing' }; return c; });
-    const result = await simulateAnalysis(file);
-    setFiles((prev) => { const c = [...prev]; if (c[idx]) c[idx] = { ...c[idx], status: result.verdict, result }; return c; });
-    setSelectedIdx(idx);
+  const uploads = useRef(new Map());
+  const [errors, setErrors] = useState([]);
 
-    // Fetch explanation in background if not present
-    if (!result.explanation) {
-      import('../services/api').then(({ fetchExplanation }) => {
-        let mediaType = 'image';
-        if (file.type.startsWith('video/')) mediaType = 'video';
-
-        fetchExplanation(mediaType, result.technical).then(exp => {
-          if (exp) {
-            setFiles(prev => {
-              const current = [...prev];
-              if (current[idx] && current[idx].result) {
-                current[idx] = {
-                  ...current[idx],
-                  result: {
-                    ...current[idx].result,
-                    explanation: exp
-                  }
-                };
-              }
-              return current;
-            });
-          }
-        });
+  React.useEffect(() => {
+    const pending = uploads.current;
+    return () => {
+      pending.forEach((controller, url) => {
+        controller.abort();
+        URL.revokeObjectURL(url);
       });
-    }
+      pending.clear();
+    };
   }, []);
 
-  const addFiles = useCallback((rawFiles) => {
-    const valid = Array.from(rawFiles);
-    if (!valid.length) return;
-    const entries = valid.map((f) => ({ file: Object.assign(f, { previewUrl: createPreviewUrl(f) }), status: 'pending', result: null }));
-    setFiles((prev) => {
-      const updated = [...prev, ...entries];
-      if (selectedIdx === null) setSelectedIdx(prev.length);
-      return updated;
+  function analyzeFile({ file, previewUrl }) {
+    uploads.current.get(previewUrl)?.abort();
+    const controller = new AbortController();
+    uploads.current.set(previewUrl, controller);
+    analyzeUpload(file, controller.signal, patch => {
+      setFiles(prev => prev.map(entry => entry.previewUrl === previewUrl
+        ? { ...entry, ...patch } : entry));
     });
-    entries.forEach((entry, i) => analyzeFile(entry.file, files.length + i));
-  }, [files, selectedIdx, analyzeFile]);
+  }
 
-  const removeFile = useCallback((idx) => {
-    setFiles((prev) => prev.filter((_, i) => i !== idx));
-    if (selectedIdx === idx) setSelectedIdx(null);
-    else if (selectedIdx > idx) setSelectedIdx((p) => p - 1);
-  }, [selectedIdx]);
+  function addFiles(rawFiles) {
+    const rejected = [];
+    const entries = [];
+    for (const file of rawFiles) {
+      const reason = validateUpload(file);
+      if (reason) rejected.push(file.name + ': ' + reason);
+      else entries.push({ file, previewUrl: createPreviewUrl(file) });
+    }
+    setErrors(rejected);
+    if (!entries.length) return;
+    setFiles(prev => [...prev, ...entries]);
+    if (selectedIdx === null) setSelectedIdx(files.length);
+    entries.forEach(analyzeFile);
+  }
 
-  const reScan = useCallback(() => {
-    if (selectedIdx === null) return;
+  function removeFile(idx) {
+    const url = files[idx].previewUrl;
+    uploads.current.get(url)?.abort();
+    uploads.current.delete(url);
+    URL.revokeObjectURL(url);
+    setFiles(prev => prev.filter(entry => entry.previewUrl !== url));
+    if (selectedIdx === idx) setSelectedIdx(files.length === 1 ? null : Math.min(idx, files.length - 2));
+    else if (selectedIdx > idx) setSelectedIdx(selectedIdx - 1);
+  }
+
+  function reScan() {
     setActiveRegion(null);
-    analyzeFile(files[selectedIdx].file, selectedIdx);
-  }, [selectedIdx, files, analyzeFile]);
+    analyzeFile(current);
+  }
 
   const onDrop = useCallback((e) => { e.preventDefault(); setDragging(false); addFiles(e.dataTransfer.files); }, [addFiles]);
 
@@ -356,7 +348,7 @@ export default function DetectPanel() {
         <div className="section-header">
           <div className="section-label"><Layers size={13} /> Detection Engine</div>
           <h2 className="section-title">Analyze Your Files</h2>
-          <p className="section-subtitle">Upload multiple files of any format and receive a full AI-powered authenticity report with region-level visual explanation.</p>
+          <p className="section-subtitle">Upload images or videos to review individual authenticity predictions and explanations.</p>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '32px', maxWidth: '1100px', margin: '0 auto', transition: 'all 0.4s ease', width: '100%' }}>
@@ -391,8 +383,8 @@ export default function DetectPanel() {
               <p style={{ fontWeight: 600, fontSize: '1rem', marginBottom: '6px', color: 'var(--color-text)' }}>
                 {dragging ? 'Drop to analyze' : 'Drop files here or click to upload'}
               </p>
-              <p style={{ fontSize: '0.8rem', color: 'var(--color-text-subtle)' }}>Images & Videos · up to 100 MB</p>
-              <input ref={fileInputRef} type="file" multiple accept="image/*,video/*" style={{ display: 'none' }} onChange={(e) => addFiles(e.target.files)} />
+              <p style={{ fontSize: '0.8rem', color: 'var(--color-text-subtle)' }}>Images up to 20 MB / Videos up to 500 MB</p>
+              <input ref={fileInputRef} type="file" multiple accept={acceptedTypes} style={{ display: 'none' }} onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
             </div>
 
             {/* File list */}
@@ -402,7 +394,7 @@ export default function DetectPanel() {
                   {files.length} file{files.length !== 1 ? 's' : ''}
                 </div>
                 {files.map((entry, i) => (
-                  <FileRow key={i} file={entry.file} status={entry.status} result={entry.result}
+                  <FileRow key={entry.previewUrl} previewUrl={entry.previewUrl} file={entry.file} status={entry.status} result={entry.result}
                     isSelected={selectedIdx === i} onSelect={() => setSelectedIdx(i)} onRemove={() => removeFile(i)} />
                 ))}
               </div>
@@ -410,6 +402,7 @@ export default function DetectPanel() {
           </div>
 
           {/* BOTTOM ROW: Results */}
+          {errors.length > 0 && <div role="alert">{errors.map((error, i) => <p key={i}>{error}</p>)}</div>}
           {current && (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.15fr', gap: '24px', animation: 'fadeInUp 0.5s ease' }}>
 
@@ -419,11 +412,11 @@ export default function DetectPanel() {
               {/* Image / Video preview */}
               <div className="card" style={{ padding: '16px' }}>
                 <div style={{ position: 'relative', borderRadius: 'var(--radius-md)', overflow: 'hidden', background: '#000', minHeight: '240px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  {current.file.previewUrl && isImage(current.file) ? (
-                    <img src={current.file.previewUrl} alt="Preview" style={{ width: '100%', height: 'auto', maxHeight: '320px', objectFit: 'contain', display: 'block', filter: isAnalyzing ? 'brightness(0.6)' : 'none', transition: 'filter 0.4s' }} />
-                  ) : current.file.previewUrl && current.file.type.startsWith('video/') ? (
+                  {current.previewUrl && isImage(current.file) ? (
+                    <img src={current.previewUrl} alt="Preview" style={{ width: '100%', height: 'auto', maxHeight: '320px', objectFit: 'contain', display: 'block', filter: isAnalyzing ? 'brightness(0.6)' : 'none', transition: 'filter 0.4s' }} />
+                  ) : current.previewUrl && current.file.type.startsWith('video/') ? (
                     <video
-                      src={current.file.previewUrl}
+                      src={current.previewUrl}
                       controls
                       autoPlay
                       loop
@@ -452,7 +445,7 @@ export default function DetectPanel() {
                 {/* Controls */}
                 {current.result && (
                   <div style={{ display: 'flex', gap: '8px', marginTop: '12px', flexWrap: 'wrap' }}>
-                    {current.result.verdict !== 'real' && (
+                    {current.result.regions.length > 0 && (
                       <button id="toggle-heatmap" onClick={() => setShowHeatmap((p) => !p)} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '7px 14px', borderRadius: '8px', background: showHeatmap ? 'rgba(99,102,241,0.15)' : 'var(--color-surface-subtle)', border: `1px solid ${showHeatmap ? 'rgba(99,102,241,0.4)' : 'var(--color-border)'}`, color: showHeatmap ? 'var(--color-accent)' : 'var(--color-text-muted)', fontSize: '0.78rem', fontWeight: 600, transition: 'all 0.2s' }}>
                         {showHeatmap ? <Eye size={13} /> : <EyeOff size={13} />} Heatmap
                       </button>
@@ -471,13 +464,16 @@ export default function DetectPanel() {
               {/* Right Column of Bottom Row: Report & LLM */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
 
-              {/* Result card */}
+              {current.error && <div role="alert" className="card" style={{ padding: 20 }}>
+                <p>{current.error}</p>
+                <button onClick={reScan}>Retry analysis</button>
+              </div>}
               {current.result && !isAnalyzing && (
                 <Card className="glass-strong glow-accent animate-fade-in" style={{ border: `1px solid ${verdictColor}44` }}>
                   <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                     <CardTitle className="text-sm font-medium">Analysis Report</CardTitle>
                     <Badge variant="xero" style={{ backgroundColor: `${verdictColor}22`, color: verdictColor, borderColor: `${verdictColor}44` }}>
-                      {verdictMeta?.label}
+                      {current.result.fakeScore != null && current.result.verdict === 'suspicious' ? 'Uncertain' : verdictMeta?.label}
                     </Badge>
                   </CardHeader>
                   <CardContent>
@@ -487,19 +483,19 @@ export default function DetectPanel() {
                         {current.result.verdict === 'real' ? <CheckCircle2 size={32} /> : (current.result.verdict === 'fake' ? <XCircle size={32} /> : <AlertTriangle size={32} />)}
                       </div>
                       <div>
-                        <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--color-text-subtle)', marginBottom: '3px' }}>Forensic Confidence</div>
-                        <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '1.5rem', color: verdictColor }}>{current.result.confidence}%</div>
+                        <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--color-text-subtle)', marginBottom: '3px' }}>{current.result.fakeScore != null ? 'Fake score' : 'Forensic Confidence'}</div>
+                        <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '1.5rem', color: verdictColor }}>{current.result.fakeScore ?? current.result.confidence}%</div>
                       </div>
                     </div>
 
-                    <ConfidenceBar value={current.result.confidence} verdict={current.result.verdict} />
+                    <ConfidenceBar imageScore={current.result.fakeScore != null} value={current.result.fakeScore ?? current.result.confidence} verdict={current.result.verdict} />
 
                     {showExplain && (
                       <div style={{ marginTop: '20px' }}>
 
                         {/* ── Forensic Artifacts ── */}
                         <div style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--color-text-subtle)', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <Info size={12} /> Detected Forensic Artifacts
+                          <Info size={12} /> Regional findings
                           {current.result.issues?.length > 0 && (
                             <Badge variant="outline" className="ml-2 text-[10px] h-4 px-1.5">{current.result.issues.length}</Badge>
                           )}
@@ -507,10 +503,10 @@ export default function DetectPanel() {
                         <IssueList issues={current.result.issues} activeRegion={activeRegion} setActiveRegion={setActiveRegion} />
 
                         {/* ── Groq AI Explanation ── */}
-                        <GroqExplanation
+                        <GroqExplanation key={current.previewUrl}
                           explanation={current.result.explanation}
                           verdict={current.result.verdict}
-                          isLoading={!current.result.explanation}
+                          isLoading={current.explaining}
                         />
                       </div>
                     )}
@@ -524,7 +520,7 @@ export default function DetectPanel() {
                   <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'rgba(99,102,241,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', animation: 'pulseGlow 2s ease infinite' }}>
                     <Loader2 size={24} color="var(--color-accent)" style={{ animation: 'spin 0.8s linear infinite' }} />
                   </div>
-                  <p style={{ fontWeight: 600, fontSize: '0.95rem', marginBottom: '6px' }}>Analyzing image…</p>
+                  <p style={{ fontWeight: 600, fontSize: '0.95rem', marginBottom: '6px' }}>Analyzing file…</p>
                   <p style={{ fontSize: '0.8rem', color: 'var(--color-text-subtle)' }}>Running neural pipeline — this takes a few seconds</p>
                   <div style={{ marginTop: '24px', display: 'flex', flexDirection: 'column', gap: '8px', textAlign: 'left' }}>
                     {['Face detection', 'Feature extraction', 'Frequency analysis', 'Generating report'].map((step, i) => (

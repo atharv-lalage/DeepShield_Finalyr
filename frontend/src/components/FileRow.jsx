@@ -1,9 +1,10 @@
 // FileRow.jsx — Clean file entry row
 import React from 'react';
 import { X, CheckCircle2, AlertTriangle, XCircle, Loader2, File } from 'lucide-react';
-import { formatFileSize, getFileExtension, isImage } from '../utils/fileUtils';
+import { formatFileSize, getFileExtension, isImage } from '../utils/fileUtils.js';
 
 const STATUS_META = {
+  error: { icon: <AlertTriangle size={13} />, color: 'var(--color-fake)', label: 'Failed' },
   pending:    { icon: null,                        color: 'var(--color-text-subtle)', label: 'Queued' },
   analyzing:  { icon: 'spinner',                   color: 'var(--color-text-muted)', label: 'Analysing' },
   real:       { icon: <CheckCircle2 size={13} />,  color: 'var(--color-real)',        label: 'Authentic' },
@@ -11,7 +12,7 @@ const STATUS_META = {
   suspicious: { icon: <AlertTriangle size={13} />, color: 'var(--color-suspicious)', label: 'Suspicious' },
 };
 
-export default function FileRow({ file, status, result, onSelect, onRemove, isSelected }) {
+export default function FileRow({ file, previewUrl, status, result, onSelect, onRemove, isSelected }) {
   const meta = STATUS_META[status] || STATUS_META.pending;
   const ext  = getFileExtension(file.name);
 
@@ -40,8 +41,8 @@ export default function FileRow({ file, status, result, onSelect, onRemove, isSe
         border: '1px solid var(--color-border)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}>
-        {file.previewUrl && isImage(file)
-          ? <img src={file.previewUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+        {previewUrl && isImage(file)
+          ? <img src={previewUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
           : <File size={16} color="var(--color-text-subtle)" />
         }
       </div>
@@ -78,7 +79,7 @@ export default function FileRow({ file, status, result, onSelect, onRemove, isSe
           ? <Loader2 size={12} style={{ animation: 'spin 0.8s linear infinite' }} />
           : meta.icon
         }
-        {result?.confidence ? (
+        {result?.confidence != null ? (
           <span style={{
             fontFamily: 'var(--font-mono)',
             fontSize: '0.72rem',
@@ -87,10 +88,10 @@ export default function FileRow({ file, status, result, onSelect, onRemove, isSe
             padding: '1px 7px',
             borderRadius: '4px',
           }}>
-            {result.confidence}%
+            {result.fakeScore != null ? 'Fake score ' + result.fakeScore : result.confidence}%
           </span>
         ) : (
-          <span>{meta.label}</span>
+          <span>{result?.fakeScore != null && status === 'suspicious' ? 'Uncertain' : meta.label}</span>
         )}
       </div>
 
