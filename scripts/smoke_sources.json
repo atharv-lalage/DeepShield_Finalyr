@@ -1,0 +1,74 @@
+[
+  {
+    "credit": "NASA",
+    "dataset": "scikit-image",
+    "expected_sha256": "88431cd9653ccd539741b555fb0a46b61558b301d4110412b5bc28b5e3ea6cb5",
+    "kind": "photograph",
+    "label": "real",
+    "label_source": "scikit-image data documentation, presumed photographic origin",
+    "license": "public domain",
+    "path": "astronaut.png",
+    "source": "https://scikit-image.org/docs/0.25.x/api/skimage.data.html#skimage.data.astronaut",
+    "version": "0.25.2"
+  },
+  {
+    "credit": "Lav Varshney",
+    "dataset": "scikit-image",
+    "expected_sha256": "b0793d2adda0fa6ae899c03989482bff9a42d3d5690fc7e3648f2795d730c23a",
+    "kind": "photograph",
+    "label": "real",
+    "label_source": "scikit-image data documentation, presumed photographic origin",
+    "license": "CC0-1.0",
+    "path": "camera.png",
+    "source": "https://scikit-image.org/docs/0.25.x/api/skimage.data.html#skimage.data.camera",
+    "version": "0.25.2"
+  },
+  {
+    "credit": "Stefan van der Walt",
+    "dataset": "scikit-image",
+    "expected_sha256": "596aa1e7cb875eb79f437e310381d26b338a81c2da23439704a73c4651e8c4bb",
+    "kind": "photograph",
+    "label": "real",
+    "label_source": "scikit-image data documentation, presumed photographic origin",
+    "license": "CC0-1.0",
+    "path": "chelsea.png",
+    "source": "https://scikit-image.org/docs/0.25.x/api/skimage.data.html#skimage.data.chelsea",
+    "version": "0.25.2"
+  },
+  {
+    "credit": "Polo Club of Data Science, Georgia Tech",
+    "dataset": "DiffusionDB",
+    "expected_sha256": "0802fa92f70da72045927f7230559a8b012853058e9c6f6ca41cfc06174e0de3",
+    "kind": "Stable Diffusion",
+    "label": "fake",
+    "label_source": "DiffusionDB generated image collection",
+    "license": "CC0-1.0",
+    "path": "generated0.png",
+    "source": "https://huggingface.co/datasets/poloclub/diffusiondb/resolve/fb620fbe49fa4420e0734bd9c0df11f51176b61f/images/part-000001.zip#4e1f3d61-f913-4f25-a866-d2c434045d38.png",
+    "version": "fb620fbe49fa4420e0734bd9c0df11f51176b61f"
+  },
+  {
+    "credit": "Polo Club of Data Science, Georgia Tech",
+    "dataset": "DiffusionDB",
+    "expected_sha256": "dd640441034caa306d851c71c2615dbf739e1651ffe82d1fed235be698604165",
+    "kind": "Stable Diffusion",
+    "label": "fake",
+    "label_source": "DiffusionDB generated image collection",
+    "license": "CC0-1.0",
+    "path": "generated1.png",
+    "source": "https://huggingface.co/datasets/poloclub/diffusiondb/resolve/fb620fbe49fa4420e0734bd9c0df11f51176b61f/images/part-000001.zip#193cd9a2-4e2c-429e-842b-867d4cc1c0db.png",
+    "version": "fb620fbe49fa4420e0734bd9c0df11f51176b61f"
+  },
+  {
+    "credit": "Polo Club of Data Science, Georgia Tech",
+    "dataset": "DiffusionDB",
+    "expected_sha256": "e216af5f13c8c69d85464c82b36915b65e45078b14fc84a318a15d79ae09b3d5",
+    "kind": "Stable Diffusion",
+    "label": "fake",
+    "label_source": "DiffusionDB generated image collection",
+    "license": "CC0-1.0",
+    "path": "generated2.png",
+    "source": "https://huggingface.co/datasets/poloclub/diffusiondb/resolve/fb620fbe49fa4420e0734bd9c0df11f51176b61f/images/part-000001.zip#bb0b2d6b-8b74-4f0e-88be-fc8dc3d6ff9e.png",
+    "version": "fb620fbe49fa4420e0734bd9c0df11f51176b61f"
+  }
+]

@@ -140,6 +140,8 @@ def download_140k_faces():
 
         # Hemg/deepfake-and-real-images — 190k+ images, real/fake labeled
         ds = load_dataset("Hemg/deepfake-and-real-images", split="train")
+        from models.image.scoring import fake_index
+        fake_id = fake_index(dict(enumerate(ds.features["label"].names)))
 
         print(f"    Loaded {len(ds)} images from HuggingFace")
 
@@ -159,14 +161,14 @@ def download_140k_faces():
 
                 img = img.convert("RGB")
 
-                # label mapping: typically 0=fake, 1=real (check dataset docs)
-                if label == 1:  # Real
+                # Use the source ClassLabel metadata.
+                if label == 1 - fake_id:  # Real
                     filename = f"real_{idx:06d}.jpg"
                     filepath = REAL_140K_DIR / filename
                     if not filepath.exists():
                         img.save(filepath, "JPEG", quality=90)
                     saved_real += 1
-                elif label == 0:  # Fake
+                elif label == fake_id:  # Fake
                     filename = f"fake_{idx:06d}.jpg"
                     filepath = FAKE_140K_DIR / filename
                     if not filepath.exists():
@@ -202,6 +204,8 @@ def download_140k_alternative():
 
         print("    ↓ Trying alternative dataset: prithivMLmods/Deepfake-vs-Real-60K...")
         ds = load_dataset("prithivMLmods/Deepfake-vs-Real-60K", split="train")
+        from models.image.scoring import fake_index
+        fake_id = fake_index(dict(enumerate(ds.features["label"].names)))
 
         print(f"    Loaded {len(ds)} images")
 
@@ -218,13 +222,13 @@ def download_140k_alternative():
 
                 img = img.convert("RGB")
 
-                if label == 1:  # Real
+                if label == 1 - fake_id:  # Real
                     filename = f"real_alt_{idx:06d}.jpg"
                     filepath = REAL_140K_DIR / filename
                     if not filepath.exists():
                         img.save(filepath, "JPEG", quality=90)
                     saved_real += 1
-                elif label == 0:  # Fake
+                elif label == fake_id:  # Fake
                     filename = f"fake_alt_{idx:06d}.jpg"
                     filepath = FAKE_140K_DIR / filename
                     if not filepath.exists():
@@ -307,6 +311,8 @@ def check_final_status():
 
 
 def main():
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     print("\n" + "=" * 60)
     print("  DeepShield — Automated Dataset Download")
     print("=" * 60)
